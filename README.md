@@ -1,4 +1,4 @@
-# Atrapanieblas
+# Tejer en la niebla
 
 Obra interactiva sobre el atrapanieblas de Carlos Espinosa (Antofagasta).
 *Mientras todos veían niebla, él vio agua.*
