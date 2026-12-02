@@ -38,7 +38,7 @@
   #btnFull .out, #btnFull.fs .in { display: none; } #btnFull.fs .out { display: inline; }
 
   #credits { position: fixed; top: 0; bottom: 0; right: 0; width: min(340px, 78vw); pointer-events: none;
-    overflow: hidden; opacity: 0; transition: opacity 1.6s;
+    overflow: hidden; opacity: 0; transition: opacity .7s;
     -webkit-mask-image: linear-gradient(transparent 0, #000 22%, #000 72%, transparent 100%);
             mask-image: linear-gradient(transparent 0, #000 22%, #000 72%, transparent 100%); }
   #credits.open { opacity: 1; }
@@ -1125,8 +1125,10 @@ function toggleStory() {
 }
 function rollStep() {
   if (!storyOn) return;
+  // el primer párrafo aparece de inmediato (ya a media pantalla) y sube rápido el primer segundo; luego va lento para leer
   const sec = (performance.now() - storyStart) / 1000, total = roll.offsetHeight + innerHeight;
-  roll.style.transform = `translateY(${-(sec * 22) % total}px)`;
+  const y = innerHeight * 0.42 + sec * 22 + 90 * (1 - Math.exp(-sec * 2.5));
+  roll.style.transform = `translateY(${-(y % total)}px)`;
   requestAnimationFrame(rollStep);
 }
 
