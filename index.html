@@ -1,0 +1,1175 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Atrapanieblas</title>
+<meta name="description" content="Atrapanieblas: una obra interactiva sobre el invento de Carlos Espinosa. Busca el agua en la niebla y teje la red con tus manos. Florencia Rosenfeld de la Torre, 2026.">
+<meta name="author" content="Florencia Rosenfeld de la Torre">
+<meta property="og:title" content="Atrapanieblas">
+<meta property="og:description" content="Una obra interactiva sobre el invento de Carlos Espinosa. Mientras todos veían niebla, él vio agua.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#06070e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1.2 -1.2 2.4 2.4'%3E%3Cpath d='M0-1L1 0 0 1-1 0z M-1 0H1 M0-1V1' fill='none' stroke='%23c8d0f0' stroke-width='.09'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,300;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: rgba(218,225,246,.75); --dim: rgba(190,200,232,.42); --ui-ink: rgba(232,236,252,.95); --ui-dim: rgba(205,212,240,.72); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #06070e; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #fog, #ink { pointer-events: none; }
+  #scene { touch-action: none; cursor: none; }
+
+  .ui { font-family: Inter, 'Helvetica Neue', Arial, sans-serif; font-weight: 400; font-size: 15px;
+        letter-spacing: .12em; text-transform: uppercase; color: var(--ui-dim); transition: opacity 1.4s; }
+  #label { position: fixed; left: 28px; top: 24px; line-height: 1.7; pointer-events: none; }
+  #label b { font-weight: 500; color: var(--ui-ink); }
+  #liters { font-size: 10.5px; letter-spacing: .16em; color: var(--dim); position: fixed; right: 28px; bottom: 24px; pointer-events: none; text-align: right; font-variant-numeric: tabular-nums; }
+  #liters span { display: block; font-size: 15px; letter-spacing: .08em; color: var(--ink); }
+  #liters em { display: block; font-style: normal; opacity: .55; margin-top: 3px; }
+  #controls { position: fixed; top: 22px; right: 24px; display: flex; gap: 22px; }
+  #controls button { all: unset; cursor: pointer; padding: 4px 0; border-bottom: 1px solid transparent; }
+  #controls button:hover, #controls button.on { color: var(--ui-ink); border-bottom-color: var(--ui-dim); }
+  #controls { align-items: center; }
+  #controls .ico { display: flex !important; padding: 2px !important; border-bottom: 0 !important; }
+  #controls .ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+  #controls .ico:hover { color: var(--ui-ink); }
+  #btnSound .x, #btnSound.mute .w { display: none; } #btnSound.mute .x { display: inline; }
+  #btnFull .out, #btnFull.fs .in { display: none; } #btnFull.fs .out { display: inline; }
+
+  #credits { position: fixed; top: 0; bottom: 0; right: 0; width: min(340px, 78vw); pointer-events: none;
+    overflow: hidden; opacity: 0; transition: opacity 1.6s;
+    -webkit-mask-image: linear-gradient(transparent 0, #000 22%, #000 72%, transparent 100%);
+            mask-image: linear-gradient(transparent 0, #000 22%, #000 72%, transparent 100%); }
+  #credits.open { opacity: 1; }
+  #credits::before { content: ''; position: absolute; left: 0; top: 12%; bottom: 12%; width: 1px;
+    background: linear-gradient(transparent, rgba(190,200,230,.25), transparent); }
+  #roll { position: absolute; left: 36px; right: 28px; top: 100%; will-change: transform; }
+  #roll p { margin: 0 0 3.2em; font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 300;
+    font-size: 19px; line-height: 1.45; color: var(--ink); }
+  #roll p small { display: block; margin-bottom: .6em; font-family: Inter, Arial, sans-serif; font-style: normal;
+    font-size: 9.5px; letter-spacing: .28em; text-transform: uppercase; color: var(--dim); }
+  #roll .end { font-style: normal; font-size: 13px; letter-spacing: .3em; text-transform: uppercase; }
+  .off { opacity: 0 !important; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<canvas id="fog"></canvas>
+<canvas id="ink"></canvas>
+
+<div id="label" class="ui"><b>Atrapanieblas</b><br>Carlos Espinosa · Antofagasta</div>
+<div id="liters" class="ui off"><span id="litersN">0</span>litros de niebla<em>cada minuto, una noche de camanchaca</em></div>
+<div id="controls" class="ui">
+  <button id="btnStory">redescubre</button>
+  <button id="btnCam" title="juega con tus manos: activa la cámara (c)">teje a mano</button>
+  <button id="btnSound" class="ico" aria-label="sonido" title="silenciar (s)"><svg viewBox="0 0 18 18"><path d="M3 6.5h2.5L9 3.5v11L5.5 11.5H3z"/><path class="w" d="M11.5 6.5a3.5 3.5 0 0 1 0 5M13.5 4.5a6.3 6.3 0 0 1 0 9"/><path class="x" d="M12 7l4 4M16 7l-4 4"/></svg></button>
+  <button id="btnFull" class="ico" aria-label="pantalla completa" title="pantalla completa (f)"><svg viewBox="0 0 18 18"><path class="in" d="M3 7V3h4M11 3h4v4M15 11v4h-4M7 15H3v-4"/><path class="out" d="M7 3v4H3M15 7h-4V3M11 15v-4h4M3 11h4v4"/></svg></button>
+  <button id="btnReset" class="ico" aria-label="volver a empezar" title="volver a empezar (espacio)"><svg viewBox="0 0 18 18"><path d="M14.5 9a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.2 2.6v2.8h-2.8"/></svg></button>
+</div>
+
+<div id="credits"><div id="roll">
+  <p><small>Desierto de Atacama</small>El lugar más seco del mundo.</p>
+  <p>Pero en las mañanas, desde el mar, sube la camanchaca: una niebla espesa que cruza los cerros y se va.</p>
+  <p><small>Antofagasta</small>El agua llega unas horas al día. Mientras todos veían niebla, un profesor de física vio agua.</p>
+  <p><small>Carlos Espinosa Arancibia</small>Sus primeras redes de nailon se las llevó el viento. Después miró la estructura del diamante.</p>
+  <p><small>El Macrodiamante</small>Trescientas sesenta barras de cobre y arpillera. Las gotas chocan, se unen y caen.</p>
+  <p><small>El Tofo, 1984</small>Un atrapanieblas de 90 m² recoge 2.700 litros en una sola noche.</p>
+  <p><small>Chungungo, 1992</small>Cien atrapanieblas dan agua a un pueblo de pescadores. Llegan familias. Se plantan cuatro hectáreas de bosque.</p>
+  <p>Patentó su invento y donó la patente.</p>
+  <p class="end">Atrapanieblas</p>
+</div></div>
+
+<video id="cam" playsinline muted style="display:none"></video>
+
+<script type="module">
+// =====================================================================
+//  Atrapanieblas — v5
+//  Relato de la v3 + estética luminosa de la v4 + manos con cámara.
+//
+//  Actos: niebla → mirar → tender → beber → despertar → revelación
+//  Mouse/táctil: mover = mirar · arrastrar = tender la red
+//  Manos (cámara): índice = mirar · pinza (índice+pulgar) = tender;
+//                  con las dos manos en pinza, la red se estira entre ellas
+//  Teclas: espacio = reiniciar · n = siguiente acto · c = manos
+//          t = historia · h = ocultar interfaz · p = pausa
+// =====================================================================
+
+const sc = document.getElementById('scene'), ctx = sc.getContext('2d');
+const fogCv = document.getElementById('fog');
+const inkCv = document.getElementById('ink'), ink = inkCv.getContext('2d');
+const $ = id => document.getElementById(id);
+
+const FOG_SCALE = 0.5, TRAIL_N = 12;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const rand = (a, b) => a + Math.random() * (b - a);
+const smooth = k => k * k * (3 - 2 * k);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+let W, H, DPR;
+
+// ---------------- Macrodiamante ----------------
+const LAT = (() => {
+  const centers = [[0,0,0],[2,0,0],[1,0,1],[0,0,2],[-1,0,1],[1,1,0],[0,1,1],[2,1,1],[-1,1,0],
+    [1,2,1],[0,2,0],[2,2,0],[-1,2,1],[1,3,0],[0,3,1],[2,3,1],[1,4,1],[0,4,0],[1,5,0]];
+  const vmap = new Map(), raw = [];
+  const vid = v => { const k = v.join(','); if (!vmap.has(k)) { vmap.set(k, raw.length); raw.push(v); } return vmap.get(k); };
+  const dirs = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  const em = new Map(), faces = [];
+  for (const c of centers) {
+    const ids = dirs.map(d => vid([c[0] + d[0], c[1] + d[1], c[2] + d[2]]));
+    for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) {
+      if ((a >> 1) === (b >> 1)) continue;
+      const k = Math.min(ids[a], ids[b]) + '-' + Math.max(ids[a], ids[b]);
+      if (!em.has(k)) em.set(k, { a: ids[a], b: ids[b] });
+    }
+    for (const i of [0, 1]) for (const j of [2, 3]) for (const k of [4, 5])
+      if (Math.random() < 0.55) faces.push({ v: [ids[i], ids[j], ids[k]] });
+  }
+  const minY = Math.min(...raw.map(v => v[1]));
+  const mx = raw.reduce((s, v) => s + v[0], 0) / raw.length, mz = raw.reduce((s, v) => s + v[2], 0) / raw.length;
+  const pts = raw.map(v => ({ x: v[0] - mx, y: v[1] - minY, z: v[2] - mz }));
+  const bonds = [...em.values()].map(e => ({ ...e, order: Math.min(pts[e.a].y, pts[e.b].y) + Math.random() * 0.8 }));
+  bonds.sort((p, q) => p.order - q.order);
+  faces.forEach(f => f.top = Math.max(...f.v.map(i => pts[i].y)));
+  return { pts, bonds, faces, height: Math.max(...pts.map(p => p.y)) };
+})();
+
+// ---------------- Paisaje nocturno (pre-renderizado) ----------------
+let hillsImg, grainPattern, groundLine = [], lights = [];
+const n1 = (x, s) => Math.sin(x * 0.013 + s) * 0.5 + Math.sin(x * 0.031 + s * 2.1) * 0.3 + Math.sin(x * 0.077 + s * 3.7) * 0.2;
+function groundAt(x) {
+  const i = clamp(Math.floor(x / 6), 0, groundLine.length - 2);
+  return lerp(groundLine[i], groundLine[i + 1], clamp((x - i * 6) / 6));
+}
+function buildLandscape() {
+  const c = document.createElement('canvas'); c.width = W * DPR; c.height = H * DPR;
+  const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const layers = [
+    { base: 0.66, amp: 0.07, f: 2.2, s: 1.3, col: [26, 28, 50],  rim: 0.20 },
+    { base: 0.75, amp: 0.04, f: 3.1, s: 4.2, col: [17, 18, 34],  rim: 0.14 },
+    { base: 0.84, amp: 0.022, f: 2.7, s: 7.9, col: [9, 10, 19],  rim: 0.10 },
+  ];
+  layers.forEach((L, li) => {
+    const yAt = x => H * L.base - Math.sin(x / W * L.f * 3 + L.s) * H * L.amp - n1(x, L.s) * H * 0.012;
+    if (li === 2) { groundLine = []; for (let x = 0; x <= W + 12; x += 6) groundLine.push(yAt(x)); }
+    for (let pass = 0; pass < 3; pass++) {
+      const jit = rand(1, 4), seed = rand(0, 100);
+      g.fillStyle = `rgba(${L.col},${pass ? 0.35 : 1})`;
+      g.beginPath(); g.moveTo(-10, H + 10);
+      for (let x = -10; x <= W + 10; x += 5) g.lineTo(x, yAt(x) + n1(x * 3, seed) * jit);
+      g.lineTo(W + 10, H + 10); g.closePath(); g.fill();
+    }
+    // filo de luz en la cresta
+    g.filter = 'blur(4px)';
+    g.strokeStyle = `rgba(150,160,215,${L.rim * 0.8})`; g.lineWidth = 2.5;
+    g.beginPath();
+    for (let x = -10; x <= W + 10; x += 5) { const y = yAt(x); x < -5 ? g.moveTo(x, y) : g.lineTo(x, y); }
+    g.stroke(); g.filter = 'none';
+  });
+  hillsImg = c;
+
+  const gc = document.createElement('canvas'); gc.width = gc.height = 256;
+  const gx = gc.getContext('2d'), img = gx.createImageData(256, 256);
+  for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
+  gx.putImageData(img, 0, 0);
+  grainPattern = ink.createPattern(gc, 'repeat');
+
+  lights = [];
+  for (let i = 0; i < 70; i++) {
+    const x = rand(W * 0.03, W * 0.97);
+    lights.push({ x, y: H * 0.66 - Math.sin(x / W * 6.6 + 1.3) * H * 0.07 + rand(4, H * 0.09), at: Math.random(), ph: rand(0, 6.28) });
+  }
+}
+
+// ---------------- Estado ----------------
+let motes = [], nets = [], falling = [], ripples = [], stains = [], blades = [];
+let trail = [], drag = null, pointer = { x: -1, y: -1, inside: false };
+let T = 0, last = performance.now(), paused = false, uiHidden = false, hideStep = 0;
+let act = 'veil', actAt = 0, seen = 0, water = 0, liters = 0, litersShown = 0;
+// Litros calibrados con un dato real: en El Tofo (1984) un atrapanieblas de 90 m² juntó 2.700 litros
+// en una noche → 30 L por m² de malla. Cada barra de la obra mide 1 m, como las del Macrodiamante,
+// así que cada cara de arpillera es un triángulo equilátero de √3/4 m². Una noche de camanchaca = 1 minuto.
+const LITERS_PER_M2_NIGHT = 2700 / 90, FACE_M2 = Math.sqrt(3) / 4, NIGHT_SECONDS = 60;
+let texts = [], hint = null;
+
+function newMote(anywhere) {
+  return { x: anywhere ? rand(0, W) : rand(-40, -5), y: rand(H * 0.12, H * 0.74), vx: rand(6, 22),
+    r: rand(0.6, 1.8), ph: rand(0, 6.28), seen: 0 };
+}
+function reset() {
+  T = 0; act = 'veil'; actAt = 0; seen = 0; water = 0; liters = 0; litersShown = 0;
+  nets = []; falling = []; ripples = []; stains = []; blades = []; trail = []; texts = []; hint = null;
+  motes = []; for (let i = 0; i < 460; i++) motes.push(newMote(true));
+  spans.clear(); ptrs.clear(); if (pair.state !== 'none') setPair('none', 0);
+  for (const L of lights) L.rang = 0;
+  sfx.act('veil');
+  $('liters').classList.add('off');
+}
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2); if (typeof glyphCache !== 'undefined') glyphCache.clear();
+  W = innerWidth; H = innerHeight;
+  for (const c of [sc, inkCv]) { c.width = W * DPR; c.height = H * DPR; }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ink.setTransform(DPR, 0, 0, DPR, 0, 0);
+  fogCv.width = Math.round(W * FOG_SCALE * DPR); fogCv.height = Math.round(H * FOG_SCALE * DPR);
+  buildLandscape();
+}
+
+// ---------------- Texto: se despliega abajo a la izquierda, como luz ----------------
+const fontSize = () => clamp(W * 0.019, 18, 30);
+function say(lines) {
+  for (const t of texts) if (!t.dieAt) t.dieAt = T;
+  texts.push({ lines: lines.map(l => typeof l === 'string' ? { t: l } : l), born: T + 0.8, dieAt: 0 });
+}
+function setHint(str) { hint = str ? { t: str, born: T + 1.2 } : (hint ? { ...hint, dieAt: T } : null); }
+
+// Cada letra desenfocada se dibuja una sola vez en un lienzo pequeño y se reutiliza.
+// (Un filtro blur sobre el lienzo completo, letra por letra, bajaba la obra a 10 cuadros por segundo.)
+const glyphCache = new Map();
+function drawGlyph(ch, font, rgb, blur, x, y, alpha) {
+  const b = Math.round(blur * 2) / 2, key = ch + '|' + font + '|' + rgb + '|' + b;
+  let g = glyphCache.get(key);
+  if (!g) {
+    if (glyphCache.size > 4000) glyphCache.clear();
+    const pad = Math.ceil(b * 2.5 + 2), m = (ink.font = font, ink.measureText(ch));
+    const asc = Math.ceil(m.actualBoundingBoxAscent || 30) + 2, desc = Math.ceil(m.actualBoundingBoxDescent || 10) + 2;
+    const w = Math.ceil(m.width) + pad * 2 + 4, h = asc + desc + pad * 2;
+    const c = document.createElement('canvas'); c.width = Math.ceil(w * DPR); c.height = Math.ceil(h * DPR);
+    const gx = c.getContext('2d'); gx.scale(DPR, DPR); gx.font = font;
+    if (b > 0) gx.filter = `blur(${b}px)`;
+    gx.fillStyle = `rgb(${rgb})`; gx.fillText(ch, pad + 2, pad + asc);
+    g = { c, w, h, ox: pad + 2, oy: pad + asc }; glyphCache.set(key, g);
+  }
+  ink.globalAlpha = alpha; ink.drawImage(g.c, x - g.ox, y - g.oy, g.w, g.h); ink.globalAlpha = 1;
+}
+function drawTextBlock(blk) {
+  const fs = fontSize(), lh = fs * 1.4, x0 = Math.max(28, W * 0.06);
+  const heights = blk.lines.map(l => l.small ? fs * 0.95 : lh);
+  let y = H * 0.86 - heights.reduce((a, b) => a + b, 0) + lh;
+  let idx = 0, allGone = !!blk.dieAt;
+  const total = blk.lines.reduce((s, l) => s + l.t.length, 0);
+  blk.lines.forEach((ln, li) => {
+    const small = !!ln.small;
+    ink.font = small ? `400 ${Math.max(9.5, fs * 0.4)}px Inter, Arial, sans-serif` : `italic 300 ${fs}px 'Cormorant Garamond', Georgia, serif`;
+    const spacing = small ? fs * 0.17 : 0;
+    const chars = [...(small ? ln.t.toUpperCase() : ln.t)];
+    let x = x0;
+    chars.forEach(ch => {
+      const appear = blk.born + idx * 0.05 + li * 0.4;
+      const k = clamp((T - appear) / 1.2);
+      let alpha = smooth(k), blur = (1 - k) * 6, dy = (1 - smooth(k)) * 4;
+      if (blk.dieAt) {
+        const k2 = clamp((T - blk.dieAt - (total - idx) * 0.012) / 1.8);
+        if (k2 < 1) allGone = false;
+        alpha *= 1 - k2; blur += k2 * 8; dy -= k2 * 12;
+      }
+      if (alpha > 0.01 && ch !== ' ') {
+        drawGlyph(ch, ink.font, '150,168,235', blur + 3, x, y + dy, alpha * 0.35);
+        drawGlyph(ch, ink.font, small ? '190,200,232' : '226,231,250', blur > 0.3 ? blur : 0, x, y + dy, alpha * (small ? 0.6 : 0.88));
+      }
+      x += ink.measureText(ch).width + spacing; idx++;
+    });
+    y += heights[li];
+  });
+  return allGone;
+}
+function drawHint() {
+  if (!hint) return;
+  let a = smooth(clamp((T - hint.born) / 2));
+  if (hint.dieAt) a *= 1 - clamp((T - hint.dieAt) / 1.2);
+  if (a <= 0.01) { if (hint.dieAt) hint = null; return; }
+  ink.font = `300 10.5px Inter, Arial, sans-serif`;
+  ink.textAlign = 'center';
+  ink.fillStyle = `rgba(190,200,232,${0.5 * a * (0.75 + 0.25 * Math.sin(T * 1.5))})`;
+  ink.fillText(hint.t.toUpperCase().split('').join(' '), W / 2, H * 0.94);
+  ink.textAlign = 'left';
+}
+
+// ---------------- Actos ----------------
+const canTend = () => !['veil', 'look'].includes(act);
+function goto(a) {
+  act = a; actAt = T; sfx.act(a);
+  if (a === 'look')  { say(['Él vio agua.']); setHint(null); }
+  if (a === 'tend')  { say(['Agua suspendida en el aire,', 'esperando una red.']);
+                       setTimeout(() => act === 'tend' && !nets.length && setHint(handsOn ? 'junta las manos y sepáralas' : 'arrastra para tender la red · o haz clic'), 3500); }
+  if (a === 'drink') { say(['La niebla se vuelve gota.', 'La gota, agua.']); setHint(null); }
+  if (a === 'bloom') { say(['Y el desierto despertó.']); }
+  if (a === 'name')  { say(['Vio lo que nadie más veía.']); }
+  if (a === 'gift')  { say(['Donó su patente al mundo.']); }
+}
+function updateActs() {
+  const inAct = T - actAt;
+  if (act === 'veil') {
+    if (T > 1.5 && !texts.length) say(['En el desierto más seco del mundo,', 'todos veían niebla.']);
+    if (T > 9 && !hint && seen < 5) setHint(handsOn ? 'levanta una mano y busca el agua en la niebla' : 'busca el agua en la niebla');
+    if (seen >= 30 && T > 7) goto('look');
+  } else if (act === 'look') {
+    if (seen >= 150 && inAct > 5) goto('tend');
+  } else if (act === 'tend') {
+    const live = nets.filter(n => !n.dying);
+    if (live.length && !sculpting() && T - Math.max(...live.map(n => n.lastCell)) > 4) goto('drink');
+  } else if (act === 'drink') {
+    if (water >= 45 && inAct > 8) goto('bloom');
+  } else if (act === 'bloom') {
+    if (inAct > 7) goto('name');
+  } else if (act === 'name') {
+    if (inAct > 9) goto('gift');
+  }
+}
+function skip() {
+  if (act === 'veil') { seen = Math.max(seen, 30); T = Math.max(T, 7); }
+  else if (act === 'look') { seen = 150; actAt -= 6; }
+  else if (act === 'tend') { if (!nets.length) plantClassic(W / 2); nets[0].lastCell -= 6; }
+  else if (act === 'drink') { water = 45; actAt -= 9; }
+  else actAt -= 10;
+}
+
+// ---------------- Redes que se esculpen ----------------
+// Cada red es un racimo de octaedros encajados en la misma red del Macrodiamante original
+// (centros FCC, i+j+k par, comparten aristas). Tu trazo decide dónde brota cada octaedro.
+const OCT_DIRS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+const MAX_CELLS = 90, MAX_NETS = 6;
+const cellUnit = () => H * 0.05;
+
+function newNet(x) {
+  const alive = nets.filter(m => !m.dying);
+  if (alive.length >= MAX_NETS) foldNet(alive[0]);
+  const n = { cx: x, base: groundAt(x) + 2, unit: cellUnit(), born: T, rot: rand(-0.4, 0.4), ph: rand(0, 6.28),
+    cells: new Set(), vmap: new Map(), pts: [], edges: new Map(), faces: [], P: [], w: [], lastCell: T,
+    minX: 0, maxX: 0, maxY: 0 };
+  nets.push(n); setHint(null);
+  return n;
+}
+function vtx(n, v, born) {
+  const k = v.join(',');
+  if (!n.vmap.has(k)) { n.vmap.set(k, n.pts.length); n.pts.push({ x: v[0], y: v[1], z: v[2] }); n.P.push({ x: 0, y: 0, z: 0 }); n.w.push(0); }
+  return n.vmap.get(k);
+}
+function addCell(n, i, j, k, born = T) {
+  const key = i + ',' + j + ',' + k;
+  if (n.cells.has(key) || n.cells.size >= MAX_CELLS || j < 1) return false;
+  n.cells.add(key); n.lastCell = born;
+  const ids = OCT_DIRS.map(d => vtx(n, [i + d[0], j + d[1], k + d[2]]));
+  for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) {
+    if ((a >> 1) === (b >> 1)) continue;
+    const ek = Math.min(ids[a], ids[b]) + '-' + Math.max(ids[a], ids[b]);
+    // las barras de abajo aparecen primero
+    if (!n.edges.has(ek)) n.edges.set(ek, { a: ids[a], b: ids[b], born: born + (Math.min(n.pts[ids[a]].y, n.pts[ids[b]].y) - (j - 1)) * 0.18 + Math.random() * 0.15 });
+  }
+  for (const x of [0, 1]) for (const y of [2, 3]) for (const z of [4, 5])
+    if (Math.random() < 0.55) n.faces.push({ v: [ids[x], ids[y], ids[z]], born: born + 0.5 + Math.random() * 0.4 });
+  n.minX = Math.min(n.minX, i - 1); n.maxX = Math.max(n.maxX, i + 1); n.maxY = Math.max(n.maxY, j + 1);
+  return true;
+}
+// de pantalla a celda de la red
+function sculptAt(n, x, y) {
+  // la red crece desde el suelo y no sube más de 8 celdas: un atrapanieblas está anclado, no flota hasta el cielo
+  const i = Math.round((x - n.cx) / n.unit), j = clamp(Math.round((n.base - y) / n.unit), 1, 8);
+  const even = (i + j) % 2 === 0;
+  if (addCell(n, i, j, even ? 0 : 1)) {
+    // a veces crece también hacia atrás, para que tenga volumen
+    if (Math.random() < 0.35) addCell(n, i, j, even ? (Math.random() < 0.5 ? 2 : -2) : -1);
+  }
+}
+function netNear(x, y) {
+  return nets.find(n => x > n.cx + (n.minX - 2) * n.unit && x < n.cx + (n.maxX + 2) * n.unit && y > n.base - (n.maxY + 3) * n.unit);
+}
+// un clic deja el Macrodiamante original, creciendo de abajo hacia arriba
+function plantClassic(x) {
+  const n = newNet(x); sfx.plant(x);
+  for (const c of LAT_CENTERS) addCell(n, c[0], c[1] + 1, c[2], T + c[1] * 0.45 + Math.random() * 0.3);
+}
+const LAT_CENTERS = [[0,0,0],[2,0,0],[1,0,1],[0,0,2],[-1,0,1],[1,1,0],[0,1,1],[2,1,1],[-1,1,0],
+  [1,2,1],[0,2,0],[2,2,0],[-1,2,1],[1,3,0],[0,3,1],[2,3,1],[1,4,1],[0,4,0],[1,5,0]];
+
+// tramos: una red que se tiende entre dos puntos (dos manos, dos dedos, o el inicio y el final de un arrastre)
+const spans = new Map();
+function spanStart(id, ax, ay, bx, by) {
+  if (!canTend()) return null;
+  const s = { net: newNet((ax + bx) / 2), hold: 0 };
+  spans.set(id, s); spanMove(id, ax, ay, bx, by);
+  return s;
+}
+function spanMove(id, ax, ay, bx, by) {
+  const s = spans.get(id); if (!s) return;
+  s.a = { x: ax, y: ay }; s.b = { x: bx, y: by };
+  const n = s.net, L = Math.hypot(bx - ax, by - ay), steps = Math.max(1, Math.ceil(L / (n.unit * 0.5)));
+  for (let i = 0; i <= steps; i++) {
+    const x = lerp(ax, bx, i / steps), y = lerp(ay, by, i / steps);
+    sculptAt(n, x, y);
+    if (i % 2) sculptAt(n, x, y + n.unit);   // una segunda hilera intermitente: la malla tiene cuerpo
+  }
+}
+// keep = plantarla; si no, se pliega y desaparece
+function spanEnd(id, keep) {
+  const s = spans.get(id); if (!s) return;
+  spans.delete(id);
+  const cx = s.a ? (s.a.x + s.b.x) / 2 : W / 2;
+  if (!keep || !s.net.cells.size) { foldNet(s.net); if (s.net.cells.size) sfx.fold(cx); }
+  else sfx.plant(cx);
+}
+function foldNet(n) { if (!n.dying) n.dying = T; }
+const sculpting = () => spans.size > 0;
+
+function projectNet(n) {
+  // gira poco y lento: lo que dibujaste sigue siendo legible
+  const rotY = n.rot + Math.sin(T * 0.12 + n.ph) * 0.35 + 0.3, tilt = -0.1;
+  const cY = Math.cos(rotY), sY = Math.sin(rotY), cX = Math.cos(tilt), sX = Math.sin(tilt), D = 18;
+  const mid = (n.minX + n.maxX) / 2;
+  n.pts.forEach((p, i) => {
+    const px = p.x - mid;
+    let x = px * cY + p.z * sY, z = -px * sY + p.z * cY, y = p.y;
+    const y2 = y * cX - z * sX; z = y * sX + z * cX; y = y2;
+    const f = D / (D + z), q = n.P[i];
+    const K = n.k ?? 1;
+    q.x = n.cx + (mid + x) * n.unit * f * K; q.y = n.base - y * n.unit * f * K; q.z = z;
+  });
+}
+
+// ---------------- Sonido (Web Audio, todo generado: sin archivos) ----------------
+// Capas:
+//   viento   ruido filtrado que respira; se abre cuando mueves la mirada y baja cuando la red bebe la niebla
+//   fondo    acorde muy suave (re pentatónico) que crece con los actos
+//   gotitas  un brillo de vidrio cada vez que descubres agua en la niebla
+//   barras   un toque de cobre cuando cada barra del Macrodiamante llega a su nodo (más agudo más arriba)
+//   gotas    cada gota que cae suena como agua; su nota depende de la altura desde donde cayó
+//   gesto    zumbido de la semilla con las manos juntas, tensión del hilo al separarlas, campana al plantar
+// El navegador solo deja sonar audio después de un gesto (clic, tecla, toque): arranca en el primero.
+const sfx = (() => {
+  const SCALE = [0, 2, 4, 7, 9];                       // pentatónica mayor
+  const note = (deg, base = 293.66) => base * Math.pow(2, (SCALE[((deg % 5) + 5) % 5] + 12 * Math.floor(deg / 5)) / 12);
+  let ac = null, master, verb, dry, wind, windF, windG, padG, padF, seedG, seedO, tenseG, tenseF, muted = false;
+  let gazeEnergy = 0, lastBar = 0, lastSeen = 0, lastDrop = 0, padLevel = 0.0, padBright = 500;
+
+  function impulse(sec, decay) {
+    const len = ac.sampleRate * sec, b = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); }
+    return b;
+  }
+  function noiseBuf(sec) {
+    const len = ac.sampleRate * sec, b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0);
+    let last = 0; for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }   // ruido "café", suave
+    return b;
+  }
+  function start() {
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    ac = new AC();
+    master = ac.createGain(); master.gain.value = muted ? 0 : 0.9;
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3;
+    master.connect(comp).connect(ac.destination);
+    verb = ac.createConvolver(); verb.buffer = impulse(4.5, 2.6);
+    const verbG = ac.createGain(); verbG.gain.value = 0.55; verb.connect(verbG).connect(master);
+    dry = ac.createGain(); dry.gain.value = 0.7; dry.connect(master);
+
+    // viento de niebla
+    wind = ac.createBufferSource(); wind.buffer = noiseBuf(6); wind.loop = true;
+    windF = ac.createBiquadFilter(); windF.type = 'bandpass'; windF.frequency.value = 420; windF.Q.value = 0.7;
+    windG = ac.createGain(); windG.gain.value = 0;
+    wind.connect(windF).connect(windG); windG.connect(dry); windG.connect(verb); wind.start();
+    windG.gain.setTargetAtTime(0.16, ac.currentTime, 2);
+
+    // fondo: cinco senos apenas desafinados, filtrados
+    padF = ac.createBiquadFilter(); padF.type = 'lowpass'; padF.frequency.value = 500; padF.Q.value = 0.3;
+    padG = ac.createGain(); padG.gain.value = 0;
+    padF.connect(padG); padG.connect(verb); padG.connect(dry);
+    [-10, -5, 0, 2, 4].forEach((deg, i) => {
+      for (const det of [-4, 4]) {
+        const o = ac.createOscillator(); o.type = i < 2 ? 'sine' : 'triangle';
+        o.frequency.value = note(deg); o.detune.value = det + Math.random() * 3;
+        const g = ac.createGain(); g.gain.value = i < 2 ? 0.07 : 0.025;
+        const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 0.03 + Math.random() * 0.05; lg.gain.value = g.gain.value * 0.8;
+        lfo.connect(lg).connect(g.gain); lfo.start();
+        o.connect(g).connect(padF); o.start();
+      }
+    });
+
+    // semilla (manos juntas) y tensión del hilo (al separarlas)
+    seedO = ac.createOscillator(); seedO.type = 'sine'; seedO.frequency.value = note(5);
+    seedG = ac.createGain(); seedG.gain.value = 0; seedO.connect(seedG); seedG.connect(verb); seedG.connect(dry); seedO.start();
+    const tense = ac.createBufferSource(); tense.buffer = noiseBuf(4); tense.loop = true;
+    tenseF = ac.createBiquadFilter(); tenseF.type = 'bandpass'; tenseF.Q.value = 18; tenseF.frequency.value = 600;
+    tenseG = ac.createGain(); tenseG.gain.value = 0; tense.connect(tenseF).connect(tenseG); tenseG.connect(verb); tenseG.connect(dry); tense.start();
+  }
+
+  const pan = x => { const p = ac.createStereoPanner ? ac.createStereoPanner() : null; if (p) p.pan.value = clamp(x / W * 2 - 1, -1, 1) * 0.7; return p; };
+  function out(node, x, wet = 0.6) {
+    const p = pan(x), d = ac.createGain(), w = ac.createGain(); d.gain.value = 1 - wet * 0.5; w.gain.value = wet;
+    if (p) { node.connect(p); p.connect(d); p.connect(w); } else { node.connect(d); node.connect(w); }
+    d.connect(dry); w.connect(verb);
+  }
+  // una nota con envolvente corta (vidrio, cobre, campana)
+  function tone(freq, x, { type = 'sine', vol = 0.1, att = 0.005, dec = 1.2, wet = 0.6, partials = [] } = {}) {
+    const t = ac.currentTime, g = ac.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + att + dec);
+    for (const [mul, amp] of [[1, 1], ...partials]) {
+      const o = ac.createOscillator(), og = ac.createGain(); o.type = type; o.frequency.value = freq * mul; og.gain.value = amp;
+      o.connect(og).connect(g); o.start(t); o.stop(t + att + dec + 0.05);
+    }
+    out(g, x, wet);
+  }
+
+  return {
+    start, get on() { return !!ac && !muted; },
+    toggle() { muted = !muted; if (master) master.gain.setTargetAtTime(muted ? 0 : 0.9, ac.currentTime, 0.3); start(); return !muted; },
+    gaze(d) { gazeEnergy = Math.min(1, gazeEnergy + d / 900); },
+    // descubrir una gotita en la niebla: un brillo de vidrio, alto y breve
+    seen(x, y) {
+      if (!ac || ac.currentTime - lastSeen < 0.06) return; lastSeen = ac.currentTime;
+      tone(note(15 + Math.floor((1 - y / H) * 6)), x, { vol: 0.018, dec: 0.9, wet: 0.85, partials: [[2.76, 0.3]] });
+    },
+    // una barra de cobre llega a su nodo: toque metálico, inarmónico
+    bar(x, y) {
+      if (!ac || ac.currentTime - lastBar < 0.07) return; lastBar = ac.currentTime;
+      const deg = 5 + Math.floor((1 - y / H) * 12);
+      tone(note(deg), x, { type: 'triangle', vol: 0.035, dec: 1.6, wet: 0.5, partials: [[2.41, 0.35], [3.93, 0.18], [5.4, 0.08]] });
+    },
+    // una gota cae al suelo: su nota depende de la altura de donde cayó
+    drop(x, fromY) {
+      if (!ac || ac.currentTime - lastDrop < 0.045) return; lastDrop = ac.currentTime;
+      const f = note(8 + Math.floor((1 - fromY / H) * 9)), t = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(f * 0.75, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.05);   // el "plic" del agua sube
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.06, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+      o.connect(g); o.start(t); o.stop(t + 0.75); out(g, x, 0.7);
+    },
+    // plantar una red: campana grave con su quinta
+    plant(x) {
+      if (!ac) return;
+      tone(note(0), x, { vol: 0.09, att: 0.01, dec: 4, wet: 0.75, partials: [[1.5, 0.4], [2.01, 0.25], [3.02, 0.1]] });
+    },
+    // plegar una red: un suspiro que baja
+    fold(x) {
+      if (!ac) return;
+      const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(note(7), t); o.frequency.exponentialRampToValueAtTime(note(0), t + 0.8);
+      g.gain.setValueAtTime(0.04, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 1);
+      o.connect(g); o.start(t); o.stop(t + 1.05); out(g, x, 0.8);
+    },
+    // luces de los pueblos al final: una a una, muy lejos
+    light(x) { if (ac) tone(note(10 + Math.floor(Math.random() * 6)), x, { vol: 0.012, dec: 2.5, wet: 0.95 }); },
+    act(a) {
+      padLevel = { veil: 0, look: 0.35, tend: 0.5, drink: 0.7, bloom: 0.9, name: 1, gift: 1 }[a] ?? 0;
+      padBright = { veil: 400, look: 500, tend: 650, drink: 900, bloom: 1300, name: 1600, gift: 1800 }[a] ?? 500;
+    },
+    // cada cuadro: viento, fondo y gesto siguen el estado de la obra
+    update(dt, { fog, joined, seedP, spanLen, spanHold }) {
+      if (!ac) return;
+      const t = ac.currentTime;
+      gazeEnergy *= Math.pow(0.25, dt);
+      windG.gain.setTargetAtTime((0.08 + 0.1 * fog) * (0.8 + 0.6 * gazeEnergy), t, 0.4);
+      windF.frequency.setTargetAtTime(320 + 500 * gazeEnergy + 80 * Math.sin(t * 0.13), t, 0.3);
+      padG.gain.setTargetAtTime(padLevel * 0.5, t, 3);
+      padF.frequency.setTargetAtTime(padBright, t, 3);
+      seedG.gain.setTargetAtTime(joined ? 0.025 + 0.05 * seedP : 0, t, joined ? 0.2 : 0.5);
+      seedO.frequency.setTargetAtTime(note(5) * (1 + seedP * 0.5), t, 0.1);
+      tenseG.gain.setTargetAtTime(spanLen > 0 ? 0.05 + 0.08 * spanHold : 0, t, 0.15);
+      if (spanLen > 0) tenseF.frequency.setTargetAtTime(note(0) * (1 + spanLen / W * 3), t, 0.08);
+    },
+  };
+})();
+
+// ---------------- Mirada ----------------
+function pushTrail(x, y) {
+  const l = trail[trail.length - 1];
+  if (l) sfx.gaze(Math.hypot(x - l.x, y - l.y));
+  if (!l || Math.hypot(x - l.x, y - l.y) > 14) { trail.push({ x, y, s: 1 }); if (trail.length > TRAIL_N) trail.shift(); }
+  else l.s = 1;
+}
+function gazeAt(x, y) {
+  const L = H * 0.14; let g = 0;
+  for (const t of trail) { const dx = (x - t.x) / L, dy = (y - t.y) / L; g = Math.max(g, Math.exp(-(dx * dx + dy * dy) * 2.2) * t.s); }
+  return g;
+}
+
+// ---------------- Mouse / táctil ----------------
+// Arrastrar tiende la red entre el punto inicial y el final (como las dos manos).
+// Con dos dedos, entre los dedos. Un clic planta el Macrodiamante clásico.
+const ptrs = new Map();
+function ptrSpan() {
+  const list = [...ptrs.values()].filter(p => !p.done);
+  if (list.length >= 2) {
+    const [p, q] = list;
+    if (spans.has('touch')) spanMove('touch', p.x, p.y, q.x, q.y);
+    else { for (const r of list) spanEnd('p' + r.id, true); spanStart('touch', p.x, p.y, q.x, q.y); }
+  } else if (list.length === 1 && !list[0].multi) {
+    const p = list[0];
+    if (!p.moved && Math.hypot(p.x - p.x0, p.y - p.y0) > 10) p.moved = true;
+    if (!p.moved) return;
+    if (spans.has('p' + p.id)) spanMove('p' + p.id, p.x0, p.y0, p.x, p.y);
+    else spanStart('p' + p.id, p.x0, p.y0, p.x, p.y);
+  }
+}
+sc.addEventListener('pointermove', e => {
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+  pushTrail(e.clientX, e.clientY);
+  const p = ptrs.get(e.pointerId); if (p) { p.x = e.clientX; p.y = e.clientY; ptrSpan(); }
+});
+sc.addEventListener('pointerleave', () => pointer.inside = false);
+sc.addEventListener('pointerdown', e => {
+  pushTrail(e.clientX, e.clientY);
+  ptrs.set(e.pointerId, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, multi: ptrs.size > 0, done: false });
+  if (ptrs.size >= 2) { for (const p of ptrs.values()) p.multi = true; ptrSpan(); }
+});
+function ptrUp(e) {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  ptrs.delete(e.pointerId);
+  if (spans.has('touch')) { spanEnd('touch', true); for (const r of ptrs.values()) r.done = true; return; }
+  if (spans.has('p' + p.id)) spanEnd('p' + p.id, true);
+  else if (!p.moved && !p.multi && !p.done && canTend()) plantClassic(p.x0);
+}
+addEventListener('pointerup', ptrUp);
+addEventListener('pointercancel', ptrUp);
+
+// ---------------- Manos (cámara + MediaPipe) ----------------
+// Gesto: tus dos manos son los dos postes de un atrapanieblas.
+//   una mano            → la mirada: abre la niebla
+//   juntar las manos    → aparece una semilla de luz (si la sostienes, nace el Macrodiamante clásico)
+//   separarlas          → la red se tiende entre ellas; cada vez nace una red nueva
+//   quedarte quieta     → la red se planta y empieza a beber niebla
+//   volver a juntarlas  → la red se pliega y desaparece
+// Las distancias se miden en "palmas", así el gesto funciona igual cerca o lejos de la cámara.
+const video = $('cam'), btnCam = $('btnCam');
+let handLM = null, handsOn = false, handsLoading = false, lastVT = -1, lastHandSeen = -99, debugOn = false;
+let tracks = [], trackSeq = 0, lastDets = [];
+const box = { cx: 0.5, cy: 0.45, palm: 0.1, bw: 0.6, bh: 0.45 };
+const HAND_GRACE = 0.3, BOX_W = 7.5, BOX_H = 4.5;
+const JOIN = 1.6, OPEN = 1.95, HOLD_CLASSIC = 2.4, HOLD_PLANT = 1.4;
+const pair = { state: 'none', since: 0, still: 0, prev: null, classic: false, dP: 0, lastT: 0 };
+const BONES = [[0,1,2,3,4],[0,5,6,7,8],[9,10,11,12],[13,14,15,16],[0,17,18,19,20],[5,9,13,17]];
+
+// filtro One Euro: suaviza mucho cuando la mano está quieta, casi nada cuando se mueve rápido
+class OneEuro {
+  constructor(minCut = 1.2, beta = 0.012, dCut = 1) { Object.assign(this, { minCut, beta, dCut, x: null, dx: 0, t: 0 }); }
+  a(cut, dt) { const r = 2 * Math.PI * cut * dt; return r / (r + 1); }
+  f(x, t) {
+    if (this.x === null) { this.x = x; this.t = t; return x; }
+    const dt = Math.max(1e-3, t - this.t); this.t = t;
+    this.dx = lerp(this.dx, (x - this.x) / dt, this.a(this.dCut, dt));
+    this.x = lerp(this.x, x, this.a(this.minCut + this.beta * Math.abs(this.dx), dt));
+    return this.x;
+  }
+}
+
+function camLabel(txt, ms) { btnCam.textContent = txt; if (ms) setTimeout(() => { if (!handsLoading) btnCam.textContent = 'teje a mano'; }, ms); }
+async function startHands() {
+  if (handsLoading || handsOn) return;
+  handsLoading = true; camLabel('despertando…');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+    video.srcObject = stream; await video.play();
+    const v = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const files = await v.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    const opts = delegate => ({
+      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate },
+      runningMode: 'VIDEO', numHands: 4,
+      minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45,
+    });
+    try { handLM = await v.HandLandmarker.createFromOptions(files, opts('GPU')); }
+    catch (e) { console.warn('GPU no disponible, uso CPU', e); handLM = await v.HandLandmarker.createFromOptions(files, opts('CPU')); }
+    handsOn = true; handsLoading = false; btnCam.classList.add('on'); camLabel('teje a mano'); btnCam.title = 'apagar la cámara (c)';
+    if (act === 'tend' && !nets.length) setHint('junta las manos y sepáralas');
+    console.log('Manos: activas', video.videoWidth + '×' + video.videoHeight);
+  } catch (err) {
+    console.warn('No se pudo activar manos:', err);
+    handsLoading = false; stopHands(); camLabel('sin cámara · usa el mouse', 3500);
+  }
+}
+function stopHands() {
+  const s = video.srcObject; if (s) s.getTracks().forEach(t => t.stop());
+  if (pair.state === 'spreading') spanEnd('hands', true);
+  setPair('none', 0);
+  video.srcObject = null; handsOn = false; handLM = null; tracks = []; lastDets = []; btnCam.classList.remove('on'); btnCam.textContent = 'teje a mano'; btnCam.title = 'juega con tus manos: activa la cámara (c)';
+}
+
+function handsStep(now) {
+  if (!handLM || video.readyState < 2) return;
+  const t = now / 1000;
+  let changed = false;
+  if (video.currentTime !== lastVT) { lastVT = video.currentTime; detect(handLM.detectForVideo(video, now), t); changed = true; }
+  // gracia: una mano que se pierde un instante sigue viva 300 ms
+  const n0 = tracks.length;
+  tracks = tracks.filter(k => t - k.seen <= HAND_GRACE);
+  if (changed || tracks.length !== n0) handsGesture(t);
+}
+
+function detect(res, t) {
+  const vw = video.videoWidth || 640, vh = video.videoHeight || 480, asp = vw / vh;
+  const hand = res.handedness || res.handednesses || [];
+  // coordenadas de la cámara en espejo; las distancias, en unidades del alto de la imagen
+  let dets = (res.landmarks || []).map((lm, i) => {
+    const P = lm.map(p => ({ x: 1 - p.x, y: p.y }));
+    const d = (a, b) => Math.hypot((P[a].x - P[b].x) * asp, P[a].y - P[b].y);
+    const palm = Math.max(d(0, 9), d(5, 17) * 1.3, d(0, 5) * 1.05);   // robusto a manos giradas
+    // el punto de la mano es el centro de la palma (estable, no salta al mover los dedos)
+    const mx = (P[0].x + P[5].x + P[9].x + P[17].x) / 4, my = (P[0].y + P[5].y + P[9].y + P[17].y) / 4;
+    return { P, palm, label: hand[i]?.[0]?.categoryName || '', mx, my, asp };
+  });
+  // solo juega la persona más cercana: las dos manos más grandes. Las manos de quien está detrás
+  // (alguien grabando, público) se ven más chicas y se ignoran.
+  const big = Math.max(0, ...dets.map(d => d.palm));
+  dets = dets.filter(d => d.palm > big * 0.6).sort((a, b) => b.palm - a.palm).slice(0, 2);
+  lastDets = dets;
+  if (!dets.length) return;
+
+  // la caja de interacción (≈ 9 × 5,5 palmas, lo que abarcan los brazos) se ajusta a la distancia
+  const fresh = t - lastHandSeen > 2; lastHandSeen = t;
+  const palm = Math.max(...dets.map(d => d.palm));
+  box.palm = fresh ? palm : lerp(box.palm, palm, 0.04);
+  box.bw = Math.min(0.95, BOX_W * box.palm / asp); box.bh = Math.min(0.95, BOX_H * box.palm);
+  if (fresh) { box.cx = dets.reduce((s, d) => s + d.mx, 0) / dets.length; box.cy = dets.reduce((s, d) => s + d.my, 0) / dets.length; }
+  for (const d of dets) {
+    const ex = Math.abs(d.mx - box.cx) - box.bw / 2, ey = Math.abs(d.my - box.cy) - box.bh / 2;
+    if (ex > 0) box.cx += Math.sign(d.mx - box.cx) * ex;
+    if (ey > 0) box.cy += Math.sign(d.my - box.cy) * ey;
+  }
+  // la cámara del notebook casi no ve las manos bajas: el suelo de la pantalla se alcanza antes del borde de la imagen
+  box.cy = Math.min(box.cy, 0.8 - box.bh / 2);
+  for (const d of dets) {
+    d.x = clamp((d.mx - box.cx) / box.bw + 0.5) * W;
+    d.y = clamp((d.my - box.cy) / box.bh + 0.5) * H;
+  }
+
+  // cada detección con la mano más cercana que ya existía (prefiriendo la misma lateralidad)
+  const pairs = [];
+  dets.forEach((d, di) => tracks.forEach((k, ki) => pairs.push({ di, ki,
+    c: Math.hypot(d.x - k.x, d.y - k.y) + (d.label && k.label && d.label !== k.label ? W * 0.25 : 0) })));
+  pairs.sort((a, b) => a.c - b.c);
+  const dTaken = new Set(), kTaken = new Set();
+  for (const p of pairs) {
+    if (dTaken.has(p.di) || kTaken.has(p.ki) || p.c > W * 0.45) continue;
+    dTaken.add(p.di); kTaken.add(p.ki); updateTrack(tracks[p.ki], dets[p.di], t);
+  }
+  dets.forEach((d, di) => {
+    if (dTaken.has(di)) return;
+    const k = { id: 'h' + (++trackSeq), label: d.label, fx: new OneEuro(), fy: new OneEuro(), x: d.x, y: d.y, seen: t, born: t, P: null };
+    tracks.push(k); updateTrack(k, d, t);
+  });
+}
+
+function updateTrack(k, d, t) {
+  k.seen = t; k.label = d.label || k.label;
+  k.x = k.fx.f(d.x, t); k.y = k.fy.f(d.y, t);
+  k.cam = { x: d.mx * d.asp, y: d.my };
+  // la mano se dibuja como constelación alrededor de la palma (palma ≈ 9% del alto de pantalla)
+  const s = H * 0.09 / d.palm;
+  const P = d.P.map(p => ({ x: (p.x - d.mx) * d.asp * s, y: (p.y - d.my) * s }));
+  k.P = k.P ? k.P.map((q, i) => ({ x: lerp(q.x, P[i].x, 0.5), y: lerp(q.y, P[i].y, 0.5) })) : P;
+  pushTrail(k.x, k.y);
+}
+
+function setPair(s, t) { pair.state = s; pair.since = t; if (s !== 'joined') pair.classic = false; }
+function handsGesture(t) {
+  const dt = clamp(t - pair.lastT, 0, 0.1); pair.lastT = t;
+  const hs = tracks.slice(0, 2).sort((a, b) => a.x - b.x);
+  const was = pair.state;
+  if (hs.length < 2) {
+    // al juntarse, a veces la cámara ve una sola mano: seguimos "juntas"
+    if (was === 'joined' && hs.length === 1) return;
+    if (was === 'spreading') spanEnd('hands', true);
+    if (was !== 'none') setPair('none', t);
+    return;
+  }
+  const [A, B] = hs;
+  const dP = pair.dP = Math.hypot(A.cam.x - B.cam.x, A.cam.y - B.cam.y) / box.palm;
+  if (was === 'none') setPair(dP < JOIN ? 'joined' : 'apart', t);
+  else if (was === 'apart') { if (dP < JOIN) setPair('joined', t); }
+  else if (was === 'joined') {
+    if (dP > OPEN) {
+      if (spanStart('hands', A.x, A.y, B.x, B.y)) { setPair('spreading', t); pair.prev = null; pair.still = 0; }
+      else setPair('apart', t);
+    } else if (!pair.classic && canTend() && t - pair.since > HOLD_CLASSIC) {
+      plantClassic((A.x + B.x) / 2); pair.classic = true;
+    }
+  } else if (was === 'spreading') {
+    spanMove('hands', A.x, A.y, B.x, B.y);
+    if (pair.prev) {
+      const v = (Math.hypot(A.x - pair.prev[0], A.y - pair.prev[1]) + Math.hypot(B.x - pair.prev[2], B.y - pair.prev[3])) / Math.max(dt, 1e-3);
+      pair.still = v < H * 0.15 ? pair.still + dt : Math.max(0, pair.still - dt * 3);
+    }
+    pair.prev = [A.x, A.y, B.x, B.y];
+    const s = spans.get('hands'); if (s) s.hold = clamp(pair.still / HOLD_PLANT);
+    if (dP < JOIN) { spanEnd('hands', false); setPair('joined', t); pair.classic = true; }   // plegar
+    else if (pair.still > HOLD_PLANT) { spanEnd('hands', true); setPair('apart', t); }       // plantar
+  }
+}
+
+function drawHands() {
+  const t = performance.now() / 1000;
+  for (const k of tracks) {
+    const life = clamp(1 - (t - k.seen) / HAND_GRACE) * smooth(clamp((t - k.born) / 0.5));
+    if (life <= 0.01 || !k.P) continue;
+    const X = i => k.x + k.P[i].x, Y = i => k.y + k.P[i].y;
+    // hilos muy tenues entre las articulaciones
+    ink.strokeStyle = `rgba(200,212,250,${0.13 * life})`; ink.lineWidth = 0.8;
+    for (const b of BONES) { ink.beginPath(); b.forEach((i, n) => n ? ink.lineTo(X(i), Y(i)) : ink.moveTo(X(i), Y(i))); ink.stroke(); }
+    // 21 gotas de luz
+    for (let i = 0; i < 21; i++) {
+      const tip = i % 4 === 0 && i > 0;
+      ink.fillStyle = `rgba(222,230,255,${(tip ? 0.62 : 0.42) * life})`;
+      ink.beginPath(); ink.arc(X(i), Y(i), tip ? 2.3 : 1.6, 0, Math.PI * 2); ink.fill();
+    }
+    // la luz de la palma (la mirada)
+    const R = H * 0.03, g = ink.createRadialGradient(k.x, k.y, 0, k.x, k.y, R);
+    g.addColorStop(0, `rgba(235,240,255,${0.22 * life})`); g.addColorStop(1, 'rgba(235,240,255,0)');
+    ink.fillStyle = g; ink.beginPath(); ink.arc(k.x, k.y, R, 0, Math.PI * 2); ink.fill();
+  }
+  // manos juntas: una semilla de luz entre ellas; si la sostienes, el anillo se completa y nace el Macrodiamante
+  if (pair.state === 'joined' && tracks.length) {
+    const hs = tracks.slice(0, 2), mx = hs.reduce((s, k) => s + k.x, 0) / hs.length, my = hs.reduce((s, k) => s + k.y, 0) / hs.length;
+    const p = canTend() && !pair.classic ? clamp((t - pair.since) / HOLD_CLASSIC) : 0;
+    const R = H * (0.02 + 0.02 * p) * (1 + 0.08 * Math.sin(t * 3));
+    const g = ink.createRadialGradient(mx, my, 0, mx, my, R * 2.5);
+    g.addColorStop(0, `rgba(240,244,255,${0.55 + 0.3 * p})`); g.addColorStop(0.35, 'rgba(200,215,255,0.25)'); g.addColorStop(1, 'rgba(200,215,255,0)');
+    ink.fillStyle = g; ink.beginPath(); ink.arc(mx, my, R * 2.5, 0, Math.PI * 2); ink.fill();
+    if (p > 0.05) {
+      ink.strokeStyle = 'rgba(225,232,255,0.35)'; ink.lineWidth = 1;
+      ink.beginPath(); ink.arc(mx, my, H * 0.055, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ink.stroke();
+    }
+  }
+  // si la cámara no ve ninguna mano, una pista discreta
+  if (!tracks.length && t - lastHandSeen > 2.5 && !hint && !uiHidden) {
+    ink.font = `300 10.5px Inter, Arial, sans-serif`; ink.textAlign = 'center';
+    ink.fillStyle = `rgba(190,200,232,${0.32 + 0.1 * Math.sin(t * 1.5)})`;
+    ink.fillText('M U E S T R A   T U S   M A N O S   A   L A   C Á M A R A', W / 2, H * 0.94);
+    ink.textAlign = 'left';
+  }
+  if (debugOn) drawHandDebug();
+}
+
+// tecla d: la cámara en miniatura, con la caja de interacción y el estado del gesto (para montar la obra)
+function drawHandDebug() {
+  const vw = video.videoWidth || 640, vh = video.videoHeight || 480, w = 280, h = w * vh / vw, x0 = 20, y0 = H - h - 20;
+  ink.save(); ink.globalAlpha = 0.55;
+  ink.translate(x0 + w, y0); ink.scale(-1, 1); ink.drawImage(video, 0, 0, w, h); ink.restore();
+  ink.strokeStyle = 'rgba(230,236,255,0.7)'; ink.lineWidth = 1;
+  ink.strokeRect(x0 + (box.cx - box.bw / 2) * w, y0 + (box.cy - box.bh / 2) * h, box.bw * w, box.bh * h);
+  ink.font = '11px Inter, Arial, sans-serif'; ink.fillStyle = 'rgba(230,236,255,0.9)';
+  for (const d of lastDets) for (const p of d.P) ink.fillRect(x0 + p.x * w - 1, y0 + p.y * h - 1, 2, 2);
+  const lines = [`cámara ${vw}×${vh} · manos ${tracks.length} · palma ${(box.palm * 100).toFixed(1)}% del alto`,
+    `gesto: ${pair.state} · separación ${pair.dP.toFixed(1)} palmas (junta < ${JOIN}, abre > ${OPEN}) · quieta ${pair.still.toFixed(1)} s`];
+  lines.forEach((l, i) => ink.fillText(l, x0, y0 - 8 - (lines.length - 1 - i) * 15));
+}
+
+// ---------------- Niebla (WebGL) ----------------
+const gl = fogCv.getContext('webgl', { premultipliedAlpha: true, alpha: true });
+const U = {};
+{
+  const vs = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
+  const fs = `
+  precision highp float;
+  uniform vec2 uRes; uniform float uTime, uDensity, uLens;
+  uniform vec3 uTrail[${TRAIL_N}]; uniform vec4 uHoles[6];
+  float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.-2.*f);
+    return mix(mix(hash(i), hash(i+vec2(1,0)), u.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), u.x), u.y); }
+  float fbm(vec2 p){ float v = 0., a = .5; mat2 m = mat2(1.6,1.2,-1.2,1.6);
+    for (int i = 0; i < 3; i++){ v += a*noise(p); p = m*p; a *= .5; } return v / 0.875; }
+  float sheet(vec2 uv, float t, vec2 off){
+    vec2 p = uv * vec2(0.7, 1.6) + off;
+    p.y += sin(p.x * 1.3 + t * 1.1 + off.x) * 0.22 + sin(p.x * 0.55 - t * 0.7) * 0.18;
+    vec2 q = vec2(fbm(p + vec2(-t*0.6, 0.)), fbm(p + vec2(3.1, 7.7) + vec2(0., t*0.25)));
+    return fbm(p + 1.5*q - vec2(t*0.9, 0.));
+  }
+  vec4 over(vec4 acc, vec3 c, float a){ return vec4(c*a + acc.rgb*(1.-a), a + acc.a*(1.-a)); }
+  vec4 veil(vec4 acc, float n, float th, vec3 col, vec3 rimCol, float alpha, float grain){
+    float body = smoothstep(th - 0.22, th + 0.26, n);   // transición más larga = más suave
+    float rim  = exp(-pow((n - th) * 6., 2.));          // borde ancho y difuso, no una línea
+    float a = (body * 0.48 + rim * 0.16) * alpha * (0.96 + 0.08 * grain);
+    return over(acc, mix(col, rimCol, rim), a);
+  }
+  void main(){
+    vec2 frag = gl_FragCoord.xy; vec2 uv = frag / uRes.y; float y = frag.y / uRes.y; float t = uTime * 0.03;
+    float gaze = 0.;
+    for (int i = 0; i < ${TRAIL_N}; i++){ vec2 d = (frag - uTrail[i].xy) / uLens; gaze = max(gaze, exp(-dot(d, d) * 2.2) * uTrail[i].z); }
+    float holes = 0.;
+    for (int i = 0; i < 6; i++){ vec2 d = (frag - uHoles[i].xy) / max(uHoles[i].z, 1.); holes = max(holes, exp(-dot(d, d) * 1.3) * uHoles[i].w); }
+    float grain = noise(frag * 0.55) * 0.5 + noise(frag * 0.2) * 0.5;
+    vec4 acc = vec4(0.);
+    acc = veil(acc, sheet(uv, t, vec2(0.)),                    0.50, vec3(0.32, 0.38, 0.58), vec3(0.64, 0.72, 0.96), 1.0, grain);
+    acc = veil(acc, sheet(uv * 0.8, t * 0.8, vec2(4.3, 1.9)),  0.52, vec3(0.36, 0.30, 0.55), vec3(0.68, 0.58, 0.92), 0.85, grain);
+    acc = veil(acc, sheet(uv * 1.25, t * 1.2, vec2(8.1, 3.3)), 0.47, vec3(0.58, 0.62, 0.76), vec3(0.88, 0.91, 1.00), 0.7, grain);
+    acc = over(acc, vec3(0.30, 0.33, 0.48), 0.10);
+    float band = smoothstep(0.0, 0.34, y) * smoothstep(1.15, 0.58, y);
+    // la mirada abre la sábana, con un borde de luz
+    float rimGaze = gaze * (1. - gaze) * 1.4;
+    float k = band * uDensity * (1. - gaze * 0.9) * (1. - holes);
+    vec4 col = acc * k;
+    col.rgb += vec3(0.55, 0.62, 0.95) * rimGaze * 0.10 * band * uDensity;
+    gl_FragColor = col;
+  }`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  for (const n of ['uRes', 'uTime', 'uDensity', 'uLens', 'uTrail', 'uHoles']) U[n] = gl.getUniformLocation(prog, n);
+}
+function drawFog(density) {
+  const s = FOG_SCALE * DPR;
+  gl.viewport(0, 0, fogCv.width, fogCv.height);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(U.uRes, fogCv.width, fogCv.height);
+  gl.uniform1f(U.uTime, T + 30);
+  gl.uniform1f(U.uDensity, density);
+  gl.uniform1f(U.uLens, H * 0.14 * s);
+  const tr = new Float32Array(TRAIL_N * 3);
+  trail.forEach((p, i) => { tr[i * 3] = p.x * s; tr[i * 3 + 1] = (H - p.y) * s; tr[i * 3 + 2] = p.s; });
+  gl.uniform3fv(U.uTrail, tr);
+  const ho = new Float32Array(24);
+  nets.slice(-6).forEach((n, i) => {
+    const cx = n.cx + (n.minX + n.maxX) / 2 * n.unit, cy = n.base - n.maxY * n.unit * 0.5;
+    const r = Math.max(n.maxY, n.maxX - n.minX) * n.unit * 0.6;
+    ho[i * 4] = cx * s; ho[i * 4 + 1] = (H - cy) * s; ho[i * 4 + 2] = Math.max(r, 1) * s;
+    ho[i * 4 + 3] = 0.6 * smooth(clamp((T - n.born - 3) / 14)) * (n.k ?? 1);
+  });
+  gl.uniform4fv(U.uHoles, ho);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// ---------------- Vida ----------------
+const BLOOM = [[110, 200, 170], [170, 140, 235], [120, 160, 245], [225, 170, 235]];
+function bloomAt(x, spread) {
+  const sx = x + rand(-spread, spread);
+  const near = stains.find(s => Math.abs(s.x - sx) < 14);
+  if (near) near.target = Math.min(70, near.target + 2.5);
+  else {
+    stains.push({ x: sx, y: groundAt(sx) + rand(0, 6), r: 0, target: rand(6, 16), col: pick(BLOOM),
+      verts: Array.from({ length: 22 }, () => rand(0.8, 1.15)) });
+    if (stains.length > 180) stains.shift();
+  }
+  if (Math.random() < 0.4) {
+    blades.push({ x: x + rand(-spread, spread), h: 0, target: rand(4, 18), lean: rand(-0.4, 0.4), ph: rand(0, 6.28), bud: Math.random() < 0.15 });
+    if (blades.length > 500) blades.shift();
+  }
+}
+function glow(x, y, r, a) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.3, `rgba(200,220,255,${a * 0.45})`); g.addColorStop(1, 'rgba(180,200,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+// ---------------- Loop ----------------
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!paused) T += dt;
+  if (handsOn) handsStep(now);
+  trail.forEach(t => t.s *= 0.986);
+  updateActs();
+
+  // cielo nocturno
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#05060c'); bg.addColorStop(0.6, '#0d1020'); bg.addColorStop(0.78, '#1a182e');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const hz = ctx.createRadialGradient(W * 0.72, H * 0.64, 0, W * 0.72, H * 0.64, H * 0.6);
+  hz.addColorStop(0, 'rgba(120,100,170,0.16)'); hz.addColorStop(1, 'rgba(120,100,170,0)');
+  ctx.fillStyle = hz; ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(hillsImg, 0, 0, W, H);
+
+  ctx.globalCompositeOperation = 'lighter';
+
+  // luces de pueblos (revelación)
+  const town = act === 'name' ? smooth(clamp((T - actAt) / 8)) : act === 'gift' ? 1 : 0;
+  for (const L of lights) if (L.at <= town) { if (!L.rang) { L.rang = 1; sfx.light(L.x); } } 
+  for (const L of lights) if (L.at <= town) glow(L.x, L.y, 7, 0.0 + 0.35 * (0.8 + 0.2 * Math.sin(T * 1.7 + L.ph)));
+
+  // el desierto despierta
+  for (const s of stains) {
+    s.r += (s.target - s.r) * 0.012;
+    ctx.save(); ctx.translate(s.x, s.y); ctx.scale(1, 0.3);
+    ctx.beginPath();
+    s.verts.forEach((v, i) => { const a = i / s.verts.length * Math.PI * 2, rr = s.r * v;
+      i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); });
+    ctx.closePath();
+    ctx.fillStyle = `rgba(${s.col},0.05)`; ctx.fill();
+    ctx.strokeStyle = `rgba(${s.col},0.13)`; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.restore();
+  }
+  for (const b of blades) {
+    b.h += (b.target - b.h) * 0.02;
+    const gy = groundAt(b.x), sway = Math.sin(T * 1.1 + b.ph) * 0.12 * b.h;
+    const tx = b.x + b.lean * b.h + sway, ty = gy - b.h;
+    ctx.strokeStyle = 'rgba(140,200,180,0.35)'; ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.moveTo(b.x, gy); ctx.quadraticCurveTo(b.x, gy - b.h * 0.6, tx, ty); ctx.stroke();
+    if (b.bud && b.h > 10) glow(tx, ty, 4, 0.35);
+  }
+
+  // macrodiamantes
+  const fogDensity = 1 - 0.3 * clamp(water / 160);
+  for (const n of nets) n.k = n.dying ? 1 - smooth(clamp((T - n.dying) / 0.9)) : 1;
+  nets = nets.filter(n => !n.dying || n.k > 0.001);
+  for (const n of nets) {
+    projectNet(n);
+    const build = smooth(clamp((T - n.born) / 1.5));
+    // reflejo de luz en el suelo
+    const gx = n.cx + (n.minX + n.maxX) / 2 * n.unit, gr = (n.maxX - n.minX + 2) * n.unit;
+    const rg = ctx.createRadialGradient(gx, n.base, 0, gx, n.base, gr);
+    rg.addColorStop(0, `rgba(150,160,230,${0.07 * build})`); rg.addColorStop(1, 'rgba(150,160,230,0)');
+    ctx.fillStyle = rg; ctx.fillRect(gx - gr, n.base - n.unit, gr * 2, n.unit * 2);
+    // apoyos: si la figura flota, baja hilos al suelo
+    const minY = Math.min(...n.pts.map(p => p.y));
+    if (minY > 0.5) {
+      ctx.strokeStyle = 'rgba(200,180,170,0.18)'; ctx.lineWidth = 0.6;
+      n.pts.forEach((p, i) => { if (p.y < minY + 0.01) { const q = n.P[i]; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x, n.base); ctx.stroke(); } });
+    }
+    // tela
+    for (const f of n.faces) {
+      const a = smooth(clamp((T - f.born) / 0.9)); if (a < 0.01) continue;
+      const [p, q, r] = f.v.map(i => n.P[i]);
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.lineTo(r.x, r.y); ctx.closePath();
+      ctx.fillStyle = `rgba(190,200,250,${0.045 * a})`; ctx.fill();
+      ctx.strokeStyle = `rgba(210,220,255,${0.06 * a})`; ctx.lineWidth = 0.8; ctx.stroke();
+    }
+    // barras: cada una crece desde su nodo, con una chispa en la punta
+    ctx.lineCap = 'round';
+    for (const bd of n.edges.values()) {
+      const k = smooth(clamp((T - bd.born) / 0.7)); if (k <= 0) continue;
+      const a = n.P[bd.a], b = n.P[bd.b];
+      const ex = lerp(a.x, b.x, k), ey = lerp(a.y, b.y, k);
+      const depth = clamp(0.5 - (a.z + b.z) * 0.06);
+      const shine = 0.5 + 0.5 * Math.sin((a.x + b.x) * 0.005 + T * 0.5);
+      ctx.strokeStyle = `rgba(${Math.round(190 + 50 * shine)},${Math.round(150 + 40 * shine)},${Math.round(130 + 40 * shine)},${0.22 + 0.4 * depth})`;
+      ctx.lineWidth = 0.5 + depth * 0.7;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(ex, ey); ctx.stroke();
+      if (k < 1) glow(ex, ey, 6, 0.6);   // la punta que se está construyendo
+      else if (!bd.rang) { bd.rang = 1; if (!n.dying) sfx.bar(b.x, b.y); }
+    }
+    // gotas en los nodos (cuando la red ya está tendida)
+    if (T - n.lastCell > 1.5 && !sculpting() && !n.dying) {
+      if (water > 0 && !paused) liters += n.faces.length * FACE_M2 * LITERS_PER_M2_NIGHT * dt / NIGHT_SECONDS;
+      n.P.forEach((p, i) => {
+        n.w[i] += dt * rand(0, 0.17) * fogDensity;
+        if (n.w[i] > 1) { n.w[i] = 0.12; falling.push({ x: p.x, y: p.y, y0: p.y, vy: 0, r: rand(1.2, 2) }); }
+        if (n.w[i] > 0.06) glow(p.x, p.y + n.w[i] * 1.4, 2 + n.w[i] * 6, 0.25 + n.w[i] * 0.55);
+      });
+    }
+  }
+
+  // gotas cayendo
+  for (let i = falling.length - 1; i >= 0; i--) {
+    const f = falling[i]; f.vy += 1100 * dt; f.y += f.vy * dt;
+    const gy = groundAt(f.x);
+    if (f.y >= gy) {
+      falling.splice(i, 1); water++; sfx.drop(f.x, f.y0);
+      ripples.push({ x: f.x, y: gy + 1, r: 1, a: 0.5 });
+      const unit = nets[0] ? nets[0].unit : 50;
+      bloomAt(f.x, unit * (0.5 + Math.min(4, water / 25)));
+      continue;
+    }
+    ctx.strokeStyle = 'rgba(225,235,255,0.6)'; ctx.lineWidth = f.r * 0.7;
+    ctx.beginPath(); ctx.moveTo(f.x, f.y - Math.min(22, f.vy * 0.03)); ctx.lineTo(f.x, f.y); ctx.stroke();
+  }
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const r = ripples[i]; r.r += 0.3; r.a *= 0.965;
+    if (r.a < 0.02) { ripples.splice(i, 1); continue; }
+    ctx.strokeStyle = `rgba(210,225,255,${r.a})`; ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.22, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // el agua escondida en la niebla: solo se ve donde miras
+  for (let i = 0; i < motes.length; i++) {
+    const m = motes[i];
+    m.x += m.vx * dt; m.y += Math.sin(T * 0.7 + m.ph) * 0.1;
+    if (m.x > W + 10) { motes[i] = newMote(false); continue; }
+    const g = gazeAt(m.x, m.y);
+    if (g > 0.4 && !m.seen) { m.seen = 1; seen++; sfx.seen(m.x, m.y); }
+    const a = Math.max(g, m.seen ? 0.25 : 0) * (0.65 + 0.35 * Math.sin(T * 2.3 + m.ph)) * fogDensity;
+    if (a > 0.02) glow(m.x, m.y, m.r * (3 + g * 2.5), a);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  { // el sonido sigue al gesto: semilla con las manos juntas, tensión del hilo al separarlas
+    const sp = [...spans.values()].find(s => s.a);
+    sfx.update(dt, { fog: fogDensity, joined: handsOn && pair.state === 'joined' && canTend(),
+      seedP: pair.classic ? 0 : clamp((performance.now() / 1000 - pair.since) / HOLD_CLASSIC),
+      spanLen: sp ? Math.hypot(sp.b.x - sp.a.x, sp.b.y - sp.a.y) : 0, spanHold: sp ? sp.hold : 0 });
+  }
+  drawFog(fogDensity);
+
+  // capa de luz: grano, texto, cursores
+  ink.clearRect(0, 0, W, H);
+  // con la historia abierta, el texto que aparece solo se calla (sigue su curso, pero no se dibuja)
+  if (!uiHidden && !storyOn) { texts = texts.filter(b => !drawTextBlock(b)); drawHint(); }
+  // el hilo de luz entre los dos postes de la red que estás tendiendo; brilla más mientras se planta
+  for (const sp of spans.values()) if (sp.a) {
+    ink.strokeStyle = `rgba(225,232,255,${0.16 + 0.45 * sp.hold})`; ink.lineWidth = 0.8 + sp.hold;
+    ink.beginPath(); ink.moveTo(sp.a.x, sp.a.y); ink.lineTo(sp.b.x, sp.b.y); ink.stroke();
+  }
+  if (handsOn) drawHands();
+  const cursors = !handsOn && pointer.inside ? [{ x: pointer.x, y: pointer.y, pinch: sculpting() }] : [];
+  for (const c of cursors) {
+    ink.strokeStyle = 'rgba(210,220,255,0.35)'; ink.lineWidth = 0.8;
+    ink.beginPath(); ink.arc(c.x, c.y, c.pinch ? 3 : 6, 0, Math.PI * 2); ink.stroke();
+    if (c.pinch) { ink.fillStyle = 'rgba(230,236,255,0.6)'; ink.fill(); }
+  }
+
+  // litros
+  if (water > 0) $('liters').classList.remove('off');
+  litersShown += (liters - litersShown) * 0.08;
+  $('litersN').textContent = Math.round(litersShown).toLocaleString('es-CL');
+
+  requestAnimationFrame(frame);
+}
+
+// ---------------- Créditos laterales ----------------
+const credits = $('credits'), roll = $('roll');
+let storyOn = false, storyStart = 0;
+function toggleStory() {
+  storyOn = !storyOn;
+  credits.classList.toggle('open', storyOn); $('btnStory').classList.toggle('on', storyOn);
+  if (storyOn) { storyStart = performance.now(); rollStep(); }
+}
+function rollStep() {
+  if (!storyOn) return;
+  const sec = (performance.now() - storyStart) / 1000, total = roll.offsetHeight + innerHeight;
+  roll.style.transform = `translateY(${-(sec * 22) % total}px)`;
+  requestAnimationFrame(rollStep);
+}
+
+// ---------------- Controles ----------------
+$('btnCam').addEventListener('click', () => handsOn ? stopHands() : startHands());
+$('btnStory').addEventListener('click', toggleStory);
+// pantalla completa (con prefijo para Safari); el texto del botón sigue el estado real
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function toggleFull() {
+  const d = document.documentElement;
+  if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else (d.requestFullscreen || d.webkitRequestFullscreen)?.call(d);
+}
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange'])
+  document.addEventListener(ev, () => { $('btnFull').classList.toggle('fs', !!fsEl()); $('btnFull').title = fsEl() ? 'salir de pantalla completa (f)' : 'pantalla completa (f)'; });
+$('btnFull').addEventListener('click', toggleFull);
+$('btnReset').addEventListener('click', () => reset());
+// sonido: arranca con el primer gesto; el botón y la tecla s lo silencian
+function toggleSound() { const on = sfx.toggle(); $('btnSound').classList.toggle('mute', !on); $('btnSound').title = on ? 'silenciar (s)' : 'activar sonido (s)'; }
+$('btnSound').addEventListener('click', toggleSound);
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { sfx.start(); }, { capture: true });
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); reset(); }
+  if (e.key === 'n') skip();
+  if (e.key === 'c') handsOn ? stopHands() : startHands();
+  if (e.key === 't') toggleStory();
+  if (e.key === 'p') paused = !paused;
+  if (e.key === 'f') toggleFull();
+  if (e.key === 's') toggleSound();
+  if (e.key === 'd') debugOn = !debugOn;
+  // h, en ciclo: 1) sin botones (para grabar: quedan la etiqueta, los litros y el texto) 2) solo la obra 3) todo de vuelta
+  if (e.key === 'h') {
+    hideStep = (hideStep + 1) % 3; uiHidden = hideStep === 2;
+    $('controls').style.visibility = hideStep ? 'hidden' : '';
+    for (const id of ['label', 'liters']) $(id).style.visibility = uiHidden ? 'hidden' : '';
+  }
+});
+
+resize(); reset();
+addEventListener('resize', resize);
+if (new URLSearchParams(location.search).has('manos')) startHands();
+(document.fonts ? document.fonts.load("italic 300 30px 'Cormorant Garamond'").catch(() => {}) : Promise.resolve())
+  .finally(() => requestAnimationFrame(frame));
+</script>
+</body>
+</html>

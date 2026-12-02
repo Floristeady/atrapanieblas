@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: atrapanieblas
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: .
+    headers:
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(self)
